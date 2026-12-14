@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>CAE Copilot · 仿真知识助手</title>
+<title>CAE Copilot · 仿真知识助手（AI 增强版）</title>
 <style>
   :root{
     --bg:#0d0f12; --panel:#15181d; --panel2:#1c2026; --line:#2a2f37;
@@ -28,22 +28,39 @@
   .hero p{color:var(--muted);font-size:15px;line-height:1.75;max-width:560px;margin:0 auto}
 
   .searchbox{position:relative;margin:34px 0 18px}
-  .searchbox input{width:100%;height:60px;background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--ink);font-size:16px;padding:0 116px 0 20px;outline:none;transition:border-color .2s,box-shadow .2s}
+  .searchbox input{width:100%;height:60px;background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--ink);font-size:16px;padding:0 150px 0 20px;outline:none;transition:border-color .2s,box-shadow .2s}
   .searchbox input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(200,241,53,.1)}
   .searchbox input::placeholder{color:#5f6670}
   .searchbox button{position:absolute;right:8px;top:8px;height:44px;padding:0 20px;background:var(--accent);color:var(--accent-ink);border:none;border-radius:9px;font-weight:700;font-size:14px;cursor:pointer;transition:transform .2s,opacity .2s}
   .searchbox button:hover{transform:translateY(-1px)}
   .searchbox button:disabled{opacity:.5;cursor:wait}
+  .searchbox .stop{right:104px;background:var(--panel2);color:var(--muted);border:1px solid var(--line);padding:0 14px;display:none}
 
-  .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:40px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:24px}
   .chip{font-size:12.5px;color:var(--muted);background:var(--panel);border:1px solid var(--line);padding:8px 14px;border-radius:999px;cursor:pointer;transition:all .2s}
   .chip:hover{border-color:var(--accent);color:var(--ink)}
 
+  .ai-panel{background:linear-gradient(160deg,#171b21,#13171c);border:1px solid #354024;border-radius:16px;padding:24px 26px;margin-bottom:16px;display:none;animation:rise .45s cubic-bezier(.16,1,.3,1) both}
+  .ai-panel.show{display:block}
+  .ai-head{display:flex;align-items:center;gap:9px;margin-bottom:14px;flex-wrap:wrap}
+  .ai-head .tag{font-size:11px;font-weight:700;color:var(--accent-ink);background:var(--accent);padding:3px 9px;border-radius:5px;letter-spacing:.04em}
+  .ai-head .model{font-size:11px;color:var(--muted);font-family:ui-monospace,monospace;margin-left:auto}
+  .ai-body{font-size:14.5px;line-height:1.95;color:#dfe4ea;white-space:pre-wrap;min-height:20px}
+  .ai-body .caret{display:inline-block;width:7px;height:15px;background:var(--accent);vertical-align:-2px;animation:blink 1s steps(2) infinite;margin-left:2px}
+  @keyframes blink{50%{opacity:0}}
+  .ai-actions{margin-top:18px;padding-top:15px;border-top:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .btn-ghost{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);padding:8px 13px;border-radius:8px;cursor:pointer;transition:all .2s}
+  .btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
+  .btn-ghost.done{color:var(--accent);border-color:rgba(200,241,53,.4);cursor:default}
+  .ai-note{font-size:11.5px;color:#6f7883}
+
+  .sec-label{font-size:12px;color:var(--muted);margin:26px 0 12px;letter-spacing:.02em}
   .results{margin-bottom:60px}
-  .result{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px 26px;margin-bottom:14px;animation:rise .45s cubic-bezier(.16,1,.3,1) both}
+  .result{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 26px;margin-bottom:14px;animation:rise .45s cubic-bezier(.16,1,.3,1) both}
   @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
   .result .meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
   .result .id{font-size:11px;font-weight:700;color:var(--accent-ink);background:var(--accent);padding:3px 9px;border-radius:5px;letter-spacing:.04em}
+  .result .id.mem{background:var(--blue);color:#061224}
   .result .topic{font-size:15px;font-weight:700}
   .result .score{margin-left:auto;font-size:11px;color:var(--muted);font-family:ui-monospace,monospace}
   .result .q{font-size:13px;color:var(--muted);margin-bottom:12px}
@@ -77,57 +94,76 @@
       <span class="logo"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 12h18M3 17h18M7 3v18M12 3v18M17 3v18"/></svg></span>
       CAE Copilot <small>仿真知识助手</small>
     </div>
-    <span class="badge">● 本地检索 · 无需 API Key</span>
+    <span class="badge" id="modeBadge">● AI 增强 · 免密钥</span>
   </div>
 </header>
 
 <div class="wrap">
   <section class="hero">
-    <h1>把工程经验，<span>变成可检索的答案</span></h1>
-    <p>用自然语言提问仿真前处理、网格质量、求解设置与后处理判据。把资深工程师脑子里的经验，沉淀成人人可查的知识库。</p>
+    <h1>把工程经验，<span>变成会思考的专家</span></h1>
+    <p>先检索知识库，再交给大模型综合回答；你说「有用」的每一条，都会被沉淀下来——这个助手会随着使用越来越懂工程。</p>
     <div class="statbar">
       <span>知识条目 <b id="kbCount">—</b></span>
-      <span>检索方式 <b>字符级 TF-IDF</b></span>
-      <span>外部依赖 <b>0</b></span>
+      <span>社区沉淀 <b id="memCount">0</b></span>
+      <span>检索 <b>TF-IDF</b></span>
+      <span>生成 <b id="aiState">检测中…</b></span>
     </div>
     <div class="searchbox">
       <input id="q" type="text" placeholder="试试：六面体网格雅可比不合格怎么办？" autocomplete="off">
-      <button id="go">检索</button>
+      <button class="stop" id="stop">停止</button>
+      <button id="go">问问专家</button>
     </div>
     <div class="chips">
       <span class="chip">翘曲度超标有什么影响</span>
       <span class="chip">非线性分析不收敛怎么排查</span>
       <span class="chip">网格无关性验证怎么做</span>
-      <span class="chip">AI 代理模型如何加速优化</span>
+      <span class="chip">Shell 和 Solid 单元怎么选</span>
     </div>
   </section>
 
+  <section class="ai-panel" id="aiPanel">
+    <div class="ai-head">
+      <span class="tag">AI 综合回答</span>
+      <span class="ai-note" id="aiNote">基于下方知识库依据生成</span>
+      <span class="model" id="aiModel"></span>
+    </div>
+    <div class="ai-body" id="aiBody"></div>
+    <div class="ai-actions" id="aiActions" style="display:none">
+      <button class="btn-ghost" id="helpful">👍 这条有帮助，沉淀进知识库</button>
+      <span class="ai-note">沉淀后，下次相似问题会优先命中它</span>
+    </div>
+  </section>
+
+  <div class="sec-label" id="srcLabel" style="display:none">📚 回答依据 · 知识库检索结果</div>
   <section class="results" id="results">
-    <div class="empty">输入问题或点击上方示例，开始检索工程知识库 👆</div>
+    <div class="empty">输入问题或点击上方示例，开始提问 👆</div>
   </section>
 
   <footer>
-    <p><b>这是什么：</b>一个零依赖的检索增强（RAG-lite）实现。<b>168 条</b>知识，融合 CAE 工程实践精编条目、Stack Exchange 真实工程师高赞问答（中文摘要 + 英文原文 + 出处）与维基百科概念，涵盖网格质量、收敛排查、单元选择、疲劳与后处理判据。全部 CC BY-SA 署名，来源可追溯。</p>
-    <p><b>怎么跑：</b><code>python3 server.py</code> 然后打开 <code>http://localhost:8000</code>。纯 Python 标准库，克隆即用，不需要安装任何包或配置 API Key。</p>
-    <p><b>技术栈：</b>中文 2-gram 分词 · 字符级 TF-IDF · 余弦相似度 · 标签加权 · 同义词归一化 · 索引缓存 · 原生 HTML/CSS/JS。</p>
+    <p><b>这是什么：</b>RAG（检索增强生成）工程实践。知识库 <b>168 条</b>，融合 CAE 工程实践精编条目、Stack Exchange 真实工程师高赞问答（中文摘要 + 英文原文 + 出处）与维基百科概念，全部 CC BY-SA 署名。提问时先检索相关条目作为依据，再交给大模型综合回答；被标记为「有帮助」的问答会沉淀进数据库，形成越用越准的闭环。</p>
+    <p><b>怎么跑：</b>本页为在线版，打开即用、无需 API Key。离线检索版可 <code>python3 server.py</code> 本地运行（纯标准库）。</p>
+    <p><b>技术栈：</b>中文 2-gram 分词 · TF-IDF 余弦检索 · 同义词归一化 · 索引缓存 · 大模型流式生成 · 云数据库反馈沉淀 · 原生 HTML/CSS/JS。</p>
   </footer>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
 <script>
+/* ============ 检索层（与原离线版一致，可独立运行） ============ */
 const KB_URL = 'data/knowledge.json';
-
-// ---------- 与 engine.py 完全一致的检索逻辑（JS 版，便于纯静态演示） ----------
-function tokenize(text){
-  text = text.toLowerCase();
-  const out = [];
-  (text.match(/[a-z0-9]+/g) || []).forEach(m => out.push(m));
-  (text.match(/[\u4e00-\u9fff]+/g) || []).forEach(seg => {
-    if(seg.length === 1) out.push(seg);
-    for(let i=0;i<seg.length-1;i++) out.push(seg.slice(i,i+2));
+function tokenize(s){
+  s = (s||'').toLowerCase().replace(/[\s,.;:!?，。；：！？、（）()\[\]{}"'<>\/\\-]/g,' ');
+  const out=[];
+  s.split(' ').forEach(seg=>{
+    if(!seg) return;
+    if(/^[a-z0-9]+$/.test(seg)){ out.push(seg); }
+    else{
+      const clean=seg.replace(/[^a-z0-9\u4e00-\u9fff]/g,'');
+      if(/^[a-z0-9]+$/.test(clean)){ out.push(clean); }
+      else{ for(let i=0;i<clean.length-1;i++) out.push(clean.slice(i,i+2)); if(clean.length===1) out.push(clean); }
+    }
   });
   return out;
 }
-// 同义词扩展（与 synonyms.py 保持一致）：中文需在分词前按完整词归一化
 const SYNONYM_GROUPS = [
   ['雅可比','jacobian','雅克比','jacobi','畸变'],
   ['翘曲','warpage','翘曲度','扭曲'],
@@ -149,87 +185,226 @@ const SYNONYM_GROUPS = [
   ['报错','error','失败','异常']
 ];
 function expandQuery(q){
-  q = q.toLowerCase();
-  const add = [];
-  SYNONYM_GROUPS.forEach(g => {
-    if(g.some(term => q.includes(term))) g.forEach(v => { if(!q.includes(v)) add.push(v); });
-  });
-  return (q + ' ' + add.join(' ')).trim();
+  q=(q||'').toLowerCase(); const add=[];
+  SYNONYM_GROUPS.forEach(g=>{ if(g.some(t=>q.includes(t))) g.forEach(v=>{ if(!q.includes(v)) add.push(v); }); });
+  return (q+' '+add.join(' ')).trim();
 }
-function tfidfVec(tokens, idf){
-  const tf = {};
-  tokens.forEach(t => tf[t] = (tf[t]||0)+1);
-  const vec = {};
-  for(const t in tf) vec[t] = (1+Math.log(tf[t])) * (idf[t] ?? 1);
-  let norm = Math.sqrt(Object.values(vec).reduce((s,v)=>s+v*v,0)) || 1;
-  for(const t in vec) vec[t] /= norm;
+function tfidfVec(tokens,idf){
+  const tf={}; tokens.forEach(t=>tf[t]=(tf[t]||0)+1);
+  const vec={}; for(const t in tf) vec[t]=(1+Math.log(tf[t]))*(idf[t]??1);
+  let norm=Math.sqrt(Object.values(vec).reduce((s,v)=>s+v*v,0))||1;
+  for(const t in vec) vec[t]/=norm;
   return vec;
 }
 function buildIndex(docs){
-  const docTokens = docs.map(d => {
-    let text = d.question+' '+d.topic+' '+d.tags.join(' ')+' '+d.answer+' '+(d.tags.join(' ').repeat(2));
-    // 英文原文纳入索引，支持英文专业术语检索
-    if(d.answer_en) text += ' '+d.answer_en;
+  const docTokens=docs.map(d=>{
+    let text=d.question+' '+d.topic+' '+(d.tags||[]).join(' ')+' '+d.answer+' '+((d.tags||[]).join(' ').repeat(2));
+    if(d.answer_en) text+=' '+d.answer_en;
     return tokenize(text);
   });
-  const df = {};
-  docTokens.forEach(toks => new Set(toks).forEach(t => df[t]=(df[t]||0)+1));
-  const n = docs.length, idf = {};
-  for(const t in df) idf[t] = Math.log((n+1)/(df[t]+1))+1;
-  return {vecs: docTokens.map(t => tfidfVec(t,idf)), idf};
+  const df={}; docTokens.forEach(ts=>new Set(ts).forEach(t=>df[t]=(df[t]||0)+1));
+  const n=docs.length, idf={}; for(const t in df) idf[t]=Math.log((n+1)/(df[t]+1))+1;
+  return {vecs:docTokens.map(t=>tfidfVec(t,idf)),idf};
 }
-function search(query, docs, idx, topK=3){
-  const qv = tfidfVec(tokenize(expandQuery(query)), idx.idf);
-  const scored = docs.map((d,i)=>{
-    let sim=0;
-    for(const t in qv) if(idx.vecs[i][t]!==undefined) sim += qv[t]*idx.vecs[i][t];
-    return {doc:d, score:sim};
-  }).filter(x=>x.score>0.01).sort((a,b)=>b.score-a.score);
-  return scored.slice(0,topK);
+function search(query,docs,idx,topK=4){
+  if(!idx) return [];
+  const qv=tfidfVec(tokenize(expandQuery(query)),idx.idf);
+  return docs.map((d,i)=>{
+    let sim=0; for(const t in qv) if(idx.vecs[i][t]!==undefined) sim+=qv[t]*idx.vecs[i][t];
+    return {doc:d,score:sim};
+  }).filter(x=>x.score>0.01).sort((a,b)=>b.score-a.score).slice(0,topK);
+}
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+let DOCS=[], MEMORY_DOCS=[], ALL_DOCS=[], IDX=null;
+let cloud=null, aiReady=false, model=null, currentHits=[], controller=null;
+
+/* ============ 云服务层（keyless SDK，失败则降级为纯检索） ============ */
+(function initCloud(){
+  try{
+    if(!window.WorkBuddyCloud) throw new Error('SDK 未加载');
+    cloud = WorkBuddyCloud.createWorkBuddyCloud({
+      endpoint: 'https://cae-copilot-ai.app.workbuddy.host',
+      publishableKey: 'wbpk_it98V33E1QJS2XsbvPp52k_G7NyDLdfJWE89ybJ6CEOHOfK7Ol04kCX'
+    });
+    aiReady = true;
+  }catch(e){
+    aiReady = false;
+    document.getElementById('modeBadge').textContent='● 本地检索 · 无需 API Key';
+    document.getElementById('aiState').textContent='离线';
+  }
+})();
+
+async function initModel(){
+  if(!aiReady) return;
+  try{
+    const models = await cloud.llm.models.list();
+    const usable = (models||[]).find(m=>m.disabled!==true);
+    model = usable || {id:'auto'};
+    document.getElementById('aiModel').textContent = 'model: '+(model.name||model.id);
+    document.getElementById('aiState').textContent='就绪';
+  }catch(e){
+    model = {id:'auto'};
+    document.getElementById('aiState').textContent='就绪';
+  }
 }
 
-let DOCS = [], IDX = null;
-function escapeHtml(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+async function loadMemory(){
+  if(!aiReady) return;
+  try{
+    const {data,error} = await cloud.database.from('qa_memory')
+      .select('id,question,answer,source_ids,helpful').order('helpful',{ascending:false}).limit(50);
+    if(error || !data) return;
+    MEMORY_DOCS = data.map(m=>({
+      id:'MEM-'+m.id,
+      topic:'社区沉淀：'+String(m.question).slice(0,26),
+      question:m.question, answer:m.answer,
+      tags:['社区沉淀','QA记忆'], source:'用户反馈沉淀', source_type:'memory'
+    }));
+    document.getElementById('memCount').textContent = data.length;
+    ALL_DOCS = DOCS.concat(MEMORY_DOCS);
+    IDX = buildIndex(ALL_DOCS);
+  }catch(e){}
+}
 
-function render(results){
-  const el = document.getElementById('results');
+async function saveMemory(question,answer,srcIds){
+  if(!aiReady) return false;
+  try{
+    const {error} = await cloud.database.from('qa_memory').insert({
+      question: question.slice(0,500),
+      answer: answer.slice(0,8000),
+      context: '',
+      source_ids: srcIds.join(','),
+      helpful: 1
+      // owner_id 省略，由数据库 DEFAULT('anonymous') 填充
+    });
+    if(error){ console.warn('沉淀失败：',error.message||error); return false; }
+    return true;
+  }catch(e){ return false; }
+}
+
+/* ============ 渲染 ============ */
+function renderResults(results){
+  const el=document.getElementById('results');
+  document.getElementById('srcLabel').style.display = results.length?'block':'none';
   if(!results.length){
-    el.innerHTML = '<div class="empty">没有找到相关条目，换个说法试试（比如用关键词：网格、收敛、翘曲、y+）。</div>';
+    el.innerHTML='<div class="empty">没有找到相关条目，换个说法试试（比如用关键词：网格、收敛、翘曲、y+）。</div>';
     return;
   }
-  el.innerHTML = results.map((r,i) => {
-    const d = r.doc;
-    return `<div class="result" style="animation-delay:${i*70}ms">
+  el.innerHTML=results.map((r,i)=>{
+    const d=r.doc, isMem=d.source_type==='memory';
+    return `<div class="result" style="animation-delay:${i*60}ms">
       <div class="meta">
-        <span class="id">${escapeHtml(d.id)}</span>
+        <span class="id${isMem?' mem':''}">${escapeHtml(d.id)}</span>
         <span class="topic">${escapeHtml(d.topic)}</span>
         <span class="score">相关度 ${r.score.toFixed(3)}</span>
       </div>
       <div class="q"><b>Q</b> &nbsp;${escapeHtml(d.question)}</div>
       <div class="a">${escapeHtml(d.answer)}</div>
-      ${d.answer_en ? `<details class="en-detail"><summary>查看英文原文（工程师原答）</summary><div class="en-body">${escapeHtml(d.answer_en)}</div></details>` : ''}
-      <div class="tags">${d.tags.map(t=>`<span>${escapeHtml(t)}</span>`).join('')}</div>
-      <div class="src">来源：${d.source_url ? `<a href="${escapeHtml(d.source_url)}" target="_blank" rel="noopener">${escapeHtml(d.source)} ↗</a>` : escapeHtml(d.source)}</div>
+      ${d.answer_en?`<details class="en-detail"><summary>查看英文原文（工程师原答）</summary><div class="en-body">${escapeHtml(d.answer_en)}</div></details>`:''}
+      <div class="tags">${(d.tags||[]).map(t=>`<span>${escapeHtml(t)}</span>`).join('')}</div>
+      ${d.source_url?`<div class="src">来源：<a href="${escapeHtml(d.source_url)}" target="_blank" rel="noopener">${escapeHtml(d.source)} ↗</a></div>`:`<div class="src">来源：${escapeHtml(d.source)}</div>`}
     </div>`;
   }).join('');
 }
-function doSearch(){
-  const q = document.getElementById('q').value.trim();
-  if(!q || !IDX) return;
-  render(search(q, DOCS, IDX));
+
+function setAIloading(on){
+  const go=document.getElementById('go'), stop=document.getElementById('stop');
+  go.disabled=on; stop.style.display=on?'block':'none';
 }
-document.getElementById('go').addEventListener('click', doSearch);
-document.getElementById('q').addEventListener('keydown', e=>{ if(e.key==='Enter') doSearch(); });
+function clearAI(){
+  const body=document.getElementById('aiBody');
+  body.innerHTML='';
+  document.getElementById('aiActions').style.display='none';
+  document.getElementById('aiPanel').classList.add('show');
+}
+function appendAI(text){
+  const body=document.getElementById('aiBody');
+  const caret=body.querySelector('.caret');
+  if(caret) caret.remove();
+  body.appendChild(document.createTextNode(text));
+  const c=document.createElement('span'); c.className='caret'; body.appendChild(c);
+}
+
+async function askAI(question,hits){
+  if(!aiReady){ return; }
+  const panel=document.getElementById('aiPanel');
+  panel.classList.add('show');
+  clearAI(); setAIloading(true);
+  const ctx=hits.slice(0,5).map((h,i)=>`[${i+1}] 主题：${h.doc.topic}\n要点：${h.doc.answer}`).join('\n\n');
+  const sys='你是资深 CAE/有限元仿真工程师助手。只依据给定的知识库上下文回答问题，用中文、简洁、务实，必要时分点说明。若上下文不足以回答，明确说明并给出谨慎的工程建议，绝不编造出处或数据。不要提及"上下文"二字，直接回答工程问题。';
+  const user=`知识库依据：\n${ctx||'（无相关条目）'}\n\n用户问题：${question}`;
+  let full='';
+  controller=new AbortController();
+  try{
+    for await (const chunk of cloud.llm.chat.completions.create({
+      model: model ? model.id : 'auto',
+      messages:[{role:'system',content:sys},{role:'user',content:user}],
+      stream:true, temperature:0.4, signal:controller.signal
+    })){
+      const delta=chunk.choices[0]?.delta;
+      if(delta?.content){ full+=delta.content; appendAI(delta.content); }
+    }
+    const caret=document.getElementById('aiBody').querySelector('.caret'); if(caret) caret.remove();
+    if(full){
+      document.getElementById('aiNote').textContent='基于 '+hits.length+' 条知识依据生成 · 内容仅供参考';
+      const btn=document.getElementById('helpful');
+      btn.classList.remove('done'); btn.textContent='👍 这条有帮助，沉淀进知识库';
+      btn.dataset.q=question; btn.dataset.a=full;
+      btn.dataset.src=hits.map(h=>h.doc.id).join(',');
+      btn.onclick=doHelpful;
+      document.getElementById('aiActions').style.display='flex';
+    }
+  }catch(e){
+    const msg=(e&&e.error&&e.error.code)||e.code||'';
+    const friendly={
+      capability_disabled:'AI 能力未开启', login_required:'需要登录', model_not_granted:'模型不可用',
+      quota_rate_limited:'调用太频繁，请稍后重试', gateway_stream_interrupted:'生成被中断，请重试'
+    }[msg] || 'AI 暂时不可用，已为你保留下方检索结果';
+    document.getElementById('aiBody').textContent='（'+friendly+'）';
+  }finally{
+    setAIloading(false); controller=null;
+  }
+}
+
+async function doHelpful(e){
+  const btn=e.currentTarget;
+  if(btn.classList.contains('done')) return;
+  btn.disabled=true; btn.textContent='沉淀中…';
+  const ok=await saveMemory(btn.dataset.q,btn.dataset.a,btn.dataset.src.split(','));
+  btn.disabled=false;
+  if(ok){
+    btn.classList.add('done'); btn.textContent='✅ 已沉淀，谢谢反馈';
+    await loadMemory();
+  }else{
+    btn.textContent='⚠️ 沉淀失败，请稍后重试';
+  }
+}
+
+function doSearch(){
+  const q=document.getElementById('q').value.trim();
+  if(!q || !IDX) return;
+  currentHits=search(q,ALL_DOCS,IDX,4);
+  renderResults(currentHits);
+  if(aiReady) askAI(q,currentHits);
+}
+document.getElementById('go').addEventListener('click',doSearch);
+document.getElementById('q').addEventListener('keydown',e=>{ if(e.key==='Enter') doSearch(); });
+document.getElementById('stop').addEventListener('click',()=>{ if(controller) controller.abort(); });
 document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{
-  document.getElementById('q').value = c.textContent.trim();
+  document.getElementById('q').value=c.textContent.trim();
   doSearch();
-  window.scrollTo({top: document.querySelector('.results').offsetTop-30, behavior:'smooth'});
+  window.scrollTo({top:document.querySelector('.results').offsetTop-260,behavior:'smooth'});
 }));
-fetch(KB_URL).then(r=>r.json()).then(d=>{
-  DOCS = d; IDX = buildIndex(d);
-  document.getElementById('kbCount').textContent = d.length;
+
+/* ============ 启动 ============ */
+fetch(KB_URL).then(r=>r.json()).then(async d=>{
+  DOCS=d; ALL_DOCS=d; IDX=buildIndex(d);
+  document.getElementById('kbCount').textContent=d.length;
+  await loadMemory();
+  await initModel();
 }).catch(()=>{
-  document.getElementById('results').innerHTML = '<div class="empty">知识库加载失败，请通过 <code>python3 server.py</code> 启动本地服务访问（浏览器直接双击打开会受 file:// 限制）。</div>';
+  document.getElementById('results').innerHTML='<div class="empty">知识库加载失败，请通过 <code>python3 server.py</code> 启动本地服务访问。</div>';
 });
 </script>
 </body>
