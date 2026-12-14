@@ -63,27 +63,45 @@ Top-3 相关条目
 - **分词**：中文字符 2-gram，绕开分词库依赖，对专业术语召回效果好
 - **权重**：标签重复计权，让主题词命中更容易
 - **相似度**：TF-IDF + 余弦，纯 Python 实现（`engine.py`）
+- **同义词扩展**：分词前做术语归一化，「雅可比」可命中「jacobian」（`synonyms.py`）
+- **索引缓存**：初始化构建一次，多次查询复用（实测 1000 次查询 0.03 秒）
 - **前端**：同一套算法用 JavaScript 复刻（`index.html`），做到纯静态也能演示
 
 ## 项目结构
 
 ```
 cae-knowledge-assistant/
-├── engine.py              # 检索引擎核心（命令行入口）
+├── engine.py              # 检索核心 + KnowledgeBase（索引缓存）+ CLI
+├── config.py              # 配置层（参数集中 + 校验 + 环境变量覆盖）
+├── synonyms.py            # 术语归一化层（同义词 / 中英互译）
 ├── server.py              # 零依赖本地服务器
 ├── index.html             # 交互界面（含 JS 版检索）
 ├── data/
-│   └── knowledge.json     # 知识库（12 条）
+│   └── knowledge.json     # 知识库（12 条，带结构校验）
+├── tests/test_engine.py   # 18 个单元测试
+├── .github/workflows/ci.yml
+├── ARCHITECTURE.md        # 架构设计文档
 └── README.md
 ```
+
+## 测试与质量
+
+```bash
+python3 -m unittest discover -s tests -v   # 18 个单元测试
+python3 engine.py "网格质量怎么检查"        # CLI 冒烟
+CAE_TOP_K=5 python3 engine.py "雅可比"      # 配置化：环境变量覆盖参数
+```
+
+设计细节、性能修复与扩展点见 `ARCHITECTURE.md`。
 
 ## 可扩展方向
 
 - 接入 LLM 做答案生成与多轮追问（现为检索式）
-- 增加知识条目、支持图片/云图
+- 真语义检索：embedding 替换 TF-IDF，同义词层保留兜底
+- 增加知识条目、支持图片/云图；上万条可换倒排索引
 - 加入用户反馈闭环：解决的问答回流进知识库
 - 封装为企业内部的知识助手（对接 Confluence / 内部文档）
 
 ---
 
-*本项目用于展示工程背景 + AI 应用能力。知识条目整理自 CAE 工程实践，仅供学习参考。*
+*本项目用于展示工程背景 + AI 应用能力，并演示生产级工程素养（分层、缓存、测试、配置、校验）。知识条目整理自 CAE 工程实践，仅供学习参考。*

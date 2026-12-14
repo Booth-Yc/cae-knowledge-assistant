@@ -101,7 +101,7 @@
   <footer>
     <p><b>这是什么：</b>一个零依赖的检索增强（RAG-lite）最小实现。知识库由 CAE 工程实践经验整理而成，涵盖 HyperMesh 前处理、网格质量判据、Ansys 求解与后处理、AI+仿真应用。</p>
     <p><b>怎么跑：</b><code>python3 server.py</code> 然后打开 <code>http://localhost:8000</code>。纯 Python 标准库，克隆即用，不需要安装任何包或配置 API Key。</p>
-    <p><b>技术栈：</b>中文 2-gram 分词 · 字符级 TF-IDF · 余弦相似度 · 标签加权 · 原生 HTML/CSS/JS。</p>
+    <p><b>技术栈：</b>中文 2-gram 分词 · 字符级 TF-IDF · 余弦相似度 · 标签加权 · 同义词归一化 · 索引缓存 · 原生 HTML/CSS/JS。</p>
   </footer>
 </div>
 
@@ -118,6 +118,35 @@ function tokenize(text){
     for(let i=0;i<seg.length-1;i++) out.push(seg.slice(i,i+2));
   });
   return out;
+}
+// 同义词扩展（与 synonyms.py 保持一致）：中文需在分词前按完整词归一化
+const SYNONYM_GROUPS = [
+  ['雅可比','jacobian','雅克比','jacobi','畸变'],
+  ['翘曲','warpage','翘曲度','扭曲'],
+  ['长宽比','aspect ratio','长宽','宽高比'],
+  ['网格','mesh','网格划分','单元'],
+  ['几何清理','geometry cleanup','几何修复','清理','拓扑清理'],
+  ['网格无关性','mesh independence','网格收敛','无关性验证'],
+  ['求解器','solver','求解'],
+  ['静力','static','静力学','静力分析'],
+  ['模态','modal','模态分析','固有频率'],
+  ['后处理','post processing','结果处理','云图','应力云图'],
+  ['收敛','convergence','收敛性','不收敛'],
+  ['非线性','nonlinear','非线性收敛'],
+  ['边界层','boundary layer','边界层网格'],
+  ['代理模型','surrogate model','代理','降阶模型','rom'],
+  ['知识库','knowledge base','知识沉淀','rag'],
+  ['应力','stress','最大应力','应力集中'],
+  ['位移','displacement','变形','最大位移'],
+  ['报错','error','失败','异常']
+];
+function expandQuery(q){
+  q = q.toLowerCase();
+  const add = [];
+  SYNONYM_GROUPS.forEach(g => {
+    if(g.some(term => q.includes(term))) g.forEach(v => { if(!q.includes(v)) add.push(v); });
+  });
+  return (q + ' ' + add.join(' ')).trim();
 }
 function tfidfVec(tokens, idf){
   const tf = {};
@@ -140,7 +169,7 @@ function buildIndex(docs){
   return {vecs: docTokens.map(t => tfidfVec(t,idf)), idf};
 }
 function search(query, docs, idx, topK=3){
-  const qv = tfidfVec(tokenize(query), idx.idf);
+  const qv = tfidfVec(tokenize(expandQuery(query)), idx.idf);
   const scored = docs.map((d,i)=>{
     let sim=0;
     for(const t in qv) if(idx.vecs[i][t]!==undefined) sim += qv[t]*idx.vecs[i][t];
