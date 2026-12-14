@@ -52,6 +52,8 @@
   .btn-ghost{font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);padding:8px 13px;border-radius:8px;cursor:pointer;transition:all .2s}
   .btn-ghost:hover{border-color:var(--accent);color:var(--accent)}
   .btn-ghost.done{color:var(--accent);border-color:rgba(200,241,53,.4);cursor:default}
+  .btn-ghost.negative:hover{border-color:var(--muted-foreground);color:var(--muted-foreground)}
+  .btn-ghost.negative.done{color:var(--muted-foreground);border-color:var(--line);cursor:default}
   .ai-note{font-size:11.5px;color:#6f7883}
 
   .sec-label{font-size:12px;color:var(--muted);margin:26px 0 12px;letter-spacing:.02em}
@@ -128,9 +130,14 @@
       <span class="model" id="aiModel"></span>
     </div>
     <div class="ai-body" id="aiBody"></div>
+    <div class="ai-actions" id="aiRetry" style="display:none">
+      <button class="btn-ghost" id="retryBtn">🔄 重试生成</button>
+      <span class="ai-note" id="aiErr"></span>
+    </div>
     <div class="ai-actions" id="aiActions" style="display:none">
       <button class="btn-ghost" id="helpful">👍 这条有帮助，沉淀进知识库</button>
-      <span class="ai-note">沉淀后，下次相似问题会优先命中它</span>
+      <button class="btn-ghost negative" id="unhelpful">👎 答错了</button>
+      <span class="ai-note" id="feedbackNote">点赞会沉淀，点踩会记录待改进</span>
     </div>
   </section>
 
@@ -146,7 +153,8 @@
   </footer>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+<!-- 固定 SDK 版本，避免 @dev 标签漂移导致线上行为突变 -->
+<script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@0.1.4-dev.7a7e653.202612091055/lib/index.global.js"></script>
 <script>
 /* ============ 检索层（与原离线版一致，可独立运行） ============ */
 const KB_URL = 'data/knowledge.json';
@@ -245,7 +253,7 @@ async function initModel(){
     document.getElementById('aiState').textContent='就绪';
   }catch(e){
     model = {id:'auto'};
-    document.getElementById('aiState').textContent='就绪';
+    document.getElementById('aiState').textContent='备用模式';
   }
 }
 
@@ -279,6 +287,21 @@ async function saveMemory(question,answer,srcIds){
       // owner_id 省略，由数据库 DEFAULT('anonymous') 填充
     });
     if(error){ console.warn('沉淀失败：',error.message||error); return false; }
+    return true;
+  }catch(e){ return false; }
+}
+
+async function saveCorrection(question,answer,srcIds){
+  if(!aiReady) return false;
+  try{
+    const {error} = await cloud.database.from('qa_correction').insert({
+      question: question.slice(0,500),
+      wrong_answer: answer.slice(0,8000),
+      source_ids: srcIds.join(','),
+      status: 'open'
+      // owner_id 省略，由数据库 DEFAULT('anonymous') 填充
+    });
+    if(error){ console.warn('反馈失败：',error.message||error); return false; }
     return true;
   }catch(e){ return false; }
 }
@@ -326,45 +349,86 @@ function appendAI(text){
   const c=document.createElement('span'); c.className='caret'; body.appendChild(c);
 }
 
+/* 把 SDK / 网关错误翻译成用户能看懂的提示，同时保留原始信息便于排查 */
+function describeAIError(e){
+  const code=(e&&e.error&&e.error.code)||(e&&e.code)||'';
+  const raw=String((e&&e.message)||(e&&e.error&&e.error.message)||'').slice(0,140);
+  const map={
+    capability_disabled:'AI 能力未开启', login_required:'需要登录', model_not_granted:'模型不可用',
+    quota_rate_limited:'调用太频繁，请稍后重试', gateway_stream_interrupted:'生成被中断，请重试',
+    gateway_network_error:'网络波动，请求没能送达', gateway_invalid_response:'服务返回异常',
+    request_stream_required:'流式请求未被接受'
+  };
+  let msg=map[code];
+  if(!msg){
+    if(/rate|quota|limit/i.test(code)) msg='调用额度不足或太频繁';
+    else if(/auth|login|permission|forbidden/i.test(code)) msg='授权已过期，请重新打开带 sharecode 的链接';
+    else if(code) msg='AI 服务返回：'+code;
+    else msg='AI 暂时不可用';
+  }
+  const retryable=!/capability_disabled|login_required|model_not_granted|auth|permission|forbidden/i.test(code);
+  return {msg,retryable,detail:raw};
+}
+
 async function askAI(question,hits){
   if(!aiReady){ return; }
   const panel=document.getElementById('aiPanel');
   panel.classList.add('show');
   clearAI(); setAIloading(true);
+  document.getElementById('aiRetry').style.display='none';
   const ctx=hits.slice(0,5).map((h,i)=>`[${i+1}] 主题：${h.doc.topic}\n要点：${h.doc.answer}`).join('\n\n');
   const sys='你是资深 CAE/有限元仿真工程师助手。只依据给定的知识库上下文回答问题，用中文、简洁、务实，必要时分点说明。若上下文不足以回答，明确说明并给出谨慎的工程建议，绝不编造出处或数据。不要提及"上下文"二字，直接回答工程问题。';
   const user=`知识库依据：\n${ctx||'（无相关条目）'}\n\n用户问题：${question}`;
-  let full='';
-  controller=new AbortController();
-  try{
-    for await (const chunk of cloud.llm.chat.completions.create({
-      model: model ? model.id : 'auto',
-      messages:[{role:'system',content:sys},{role:'user',content:user}],
-      stream:true, temperature:0.4, signal:controller.signal
-    })){
-      const delta=chunk.choices[0]?.delta;
-      if(delta?.content){ full+=delta.content; appendAI(delta.content); }
+  let full='', lastErr=null;
+  /* 偶发的网关抖动自动重试一次，仍失败才降级并展示原因 */
+  for(let attempt=1; attempt<=2; attempt++){
+    full=''; clearAI(); controller=new AbortController();
+    try{
+      for await (const chunk of cloud.llm.chat.completions.create({
+        model: model ? model.id : 'auto',
+        messages:[{role:'system',content:sys},{role:'user',content:user}],
+        stream:true, temperature:0.4, signal:controller.signal
+      })){
+        const delta=chunk.choices[0]?.delta;
+        if(delta?.content){ full+=delta.content; appendAI(delta.content); }
+      }
+      if(full) break;
+      lastErr=new Error('未收到任何生成内容');
+    }catch(e){
+      /* 用户主动停止：保留已生成内容，恢复按钮，不算故障 */
+      if(controller && controller.signal.aborted){ setAIloading(false); controller=null; return; }
+      lastErr=e;
     }
-    const caret=document.getElementById('aiBody').querySelector('.caret'); if(caret) caret.remove();
-    if(full){
-      document.getElementById('aiNote').textContent='基于 '+hits.length+' 条知识依据生成 · 内容仅供参考';
-      const btn=document.getElementById('helpful');
-      btn.classList.remove('done'); btn.textContent='👍 这条有帮助，沉淀进知识库';
-      btn.dataset.q=question; btn.dataset.a=full;
-      btn.dataset.src=hits.map(h=>h.doc.id).join(',');
-      btn.onclick=doHelpful;
-      document.getElementById('aiActions').style.display='flex';
-    }
-  }catch(e){
-    const msg=(e&&e.error&&e.error.code)||e.code||'';
-    const friendly={
-      capability_disabled:'AI 能力未开启', login_required:'需要登录', model_not_granted:'模型不可用',
-      quota_rate_limited:'调用太频繁，请稍后重试', gateway_stream_interrupted:'生成被中断，请重试'
-    }[msg] || 'AI 暂时不可用，已为你保留下方检索结果';
-    document.getElementById('aiBody').textContent='（'+friendly+'）';
-  }finally{
-    setAIloading(false); controller=null;
+    if(attempt<2) await new Promise(r=>setTimeout(r,900));
   }
+  if(full){
+    const caret=document.getElementById('aiBody').querySelector('.caret'); if(caret) caret.remove();
+    document.getElementById('aiState').textContent='就绪';
+    document.getElementById('aiNote').textContent='基于 '+hits.length+' 条知识依据生成 · 内容仅供参考';
+    const btn=document.getElementById('helpful');
+    btn.classList.remove('done'); btn.disabled=false; btn.textContent='👍 这条有帮助，沉淀进知识库';
+    btn.dataset.q=question; btn.dataset.a=full;
+    btn.dataset.src=hits.map(h=>h.doc.id).join(',');
+    btn.onclick=doHelpful;
+    const bad=document.getElementById('unhelpful');
+    bad.classList.remove('done'); bad.disabled=false; bad.textContent='👎 答错了';
+    bad.dataset.q=question; bad.dataset.a=full;
+    bad.dataset.src=hits.map(h=>h.doc.id).join(',');
+    bad.onclick=doUnhelpful;
+    document.getElementById('feedbackNote').textContent='点赞会沉淀，点踩会记录待改进';
+    document.getElementById('aiActions').style.display='flex';
+  }else{
+    const info=describeAIError(lastErr);
+    document.getElementById('aiBody').textContent='（'+info.msg+'，下方检索结果仍可使用）';
+    document.getElementById('aiState').textContent='临时故障';
+    if(info.retryable){
+      const retry=document.getElementById('aiRetry');
+      retry.style.display='flex';
+      document.getElementById('aiErr').textContent=info.detail?('详情：'+info.detail):'点击重试，或稍后再问';
+      document.getElementById('retryBtn').onclick=()=>{ retry.style.display='none'; askAI(question,hits); };
+    }
+  }
+  setAIloading(false); controller=null;
 }
 
 async function doHelpful(e){
@@ -378,6 +442,20 @@ async function doHelpful(e){
     await loadMemory();
   }else{
     btn.textContent='⚠️ 沉淀失败，请稍后重试';
+  }
+}
+
+async function doUnhelpful(e){
+  const btn=e.currentTarget;
+  if(btn.classList.contains('done')) return;
+  btn.disabled=true; btn.textContent='记录中…';
+  const ok=await saveCorrection(btn.dataset.q,btn.dataset.a,btn.dataset.src.split(','));
+  btn.disabled=false;
+  if(ok){
+    btn.classList.add('done'); btn.textContent='✅ 已记录，等待人工改进';
+    document.getElementById('feedbackNote').textContent='这条错误答案已入库，维护者可据此补知识';
+  }else{
+    btn.textContent='⚠️ 提交失败，请稍后重试';
   }
 }
 
