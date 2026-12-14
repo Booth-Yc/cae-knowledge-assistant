@@ -8,6 +8,10 @@
 ┌──────────────────────────────────────────┐
 │  入口层   index.html / server.py / engine.py::__main__
 ├──────────────────────────────────────────┤
+│  生成层   WorkBuddy Cloud SDK             │  cloud.llm.chat.completions.create（流式，auto→hy4-flash-free）
+├──────────────────────────────────────────┤
+│  记忆层   云数据库 qa_memory              │  反馈沉淀 → 启动并入检索池（越用越准闭环）
+├──────────────────────────────────────────┤
 │  检索层   engine.py::KnowledgeBase        │  search()：query 扩展 → 向量化 → 排序
 ├──────────────────────────────────────────┤
 │  索引层   build_index()                   │  TF-IDF 向量 + IDF 词表（初始化时构建一次）
@@ -17,6 +21,8 @@
 │  配置层   config.py                       │  top_k / 阈值 / 开关 + 校验
 └──────────────────────────────────────────┘
 ```
+
+生成层与记忆层只在**在线版**启用；本地离线版（GitHub Pages / `python3 server.py`）只跑到检索层，同为可用形态。
 
 ## 2. 检索原理
 
@@ -71,13 +77,33 @@
 | 单元测试 | 22 例 | 覆盖分词/同义词/缓存/校验/排序/兼容性/双语检索/大规模数据 |
 | CI | 多版本 Python 自动回归 | 改动不破坏既有行为 |
 
-## 6. 扩展点
+## 6. 在线版：RAG 链路与反馈闭环
+
+在线版在检索层之上接了生成层和记忆层，构成完整 RAG：
+
+```
+提问 → 本地检索 top5（依据） → 拼 context + system prompt
+     → cloud.llm.chat.completions.create(stream:true)
+     → SSE 流式渲染答案 → 用户点「有帮助」
+     → insert qa_memory → 下次启动 loadMemory() 并入检索池
+```
+
+**模型接入**：前端传 `model:'auto'`，运行时 `cloud.llm.models.list()` 取首个可用模型；实测 `auto` 路由到 `hy4-flash-free`。`publishableKey` 公开在前端，靠 Origin 校验，本身无权限；访客调用消耗应用背后额度，无需 API Key。SDK 固定版本 `0.1.4-dev.7a7e653.202612091055`，防止 `@dev` 漂移。
+
+**记忆存储**：WorkBuddy 云数据库 `qa_memory` 表（应用 `wbapp_it98V33E1QJS2XsbvPp52k`）。建表时 `owner_id` 最初用 `DEFAULT auth.uid()`，匿名用户 uid 为 null 触发 NOT NULL 失败，改 `DEFAULT 'anonymous'` 修复。RLS 策略：公开读 + anon 可 insert/update（带长度校验）。
+
+**降级策略**（三层）：SDK 加载失败 → `aiReady=false`，纯检索；模型调用失败 → `describeAIError()` 把网关错误码翻译成中文提示并自动重试一次，仍失败提供「重试生成」按钮、保留检索结果；用户点「停止」→ AbortController 中断，保留已生成内容。
+
+**线上地址**：`https://cae-copilot-ai.app.workbuddy.host/?sharecode=SD5NS6R2EC`（裸链 403）。
+
+## 7. 扩展点
 
 - **更大规模知识库**：当前 TF-IDF 是稠密字典，上千条仍可用；上万条可换倒排索引，检索层接口不变。
 - **真语义检索**：接入 embedding 模型替换 `tokenize` + TF-IDF，同义词层可保留作为兜底。
+- **多轮对话**：当前为单轮问答，可加会话上下文管理。
 - **知识来源自动化**：`load_knowledge()` 改为从 Markdown/Confluence 抽取，结构校验逻辑复用。
 - **多路召回融合**：关键词分 + 标签分 + 同义词分加权，排序层集中可调。
 
-## 7. 设计取舍
+## 8. 设计取舍
 
 **坚持零依赖**：不引入 jieba / scikit-learn。代价是分词与向量化自己写，收益是克隆即用、任何环境都能跑，且能清楚展示底层原理——对展示「把复杂问题用最轻手段解决」的能力更合适。
