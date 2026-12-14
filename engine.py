@@ -59,6 +59,10 @@ def build_index(docs, config=None):
     doc_tokens = []
     for d in docs:
         text = " ".join([d["question"], d["topic"], " ".join(d["tags"]), d["answer"]])
+        # 英文原文纳入索引：让正文中的专业术语（jacobian、convergence 等）
+        # 也能被英文长查询命中，而不只依赖标签。中文摘要仍为主字段。
+        if d.get("answer_en"):
+            text += " " + d["answer_en"]
         text += " " + " ".join(d["tags"]) * cfg.tag_boost
         doc_tokens.append(tokenize(text))
 

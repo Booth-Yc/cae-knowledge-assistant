@@ -52,6 +52,14 @@
   .result .tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
   .result .tags span{font-size:11px;color:var(--muted);background:var(--panel2);padding:4px 9px;border-radius:5px}
   .result .src{font-size:11px;color:#666;margin-top:12px;font-style:italic}
+  .result .src a{color:var(--blue);text-decoration:none;border-bottom:1px dotted var(--blue)}
+  .result .src a:hover{color:var(--accent);border-bottom-color:var(--accent)}
+  .en-detail{margin-top:14px}
+  .en-detail summary{cursor:pointer;font-size:11px;color:var(--blue);list-style:none;user-select:none;display:inline-flex;align-items:center;gap:5px}
+  .en-detail summary::-webkit-details-marker{display:none}
+  .en-detail summary::before{content:'▸';transition:transform .2s}
+  .en-detail[open] summary::before{transform:rotate(90deg)}
+  .en-detail .en-body{margin-top:10px;padding:14px 16px;background:rgba(0,0,0,.25);border-left:2px solid var(--blue);border-radius:0 8px 8px 0;font-size:12px;line-height:1.7;color:#9aa3ad;max-height:220px;overflow:auto;white-space:pre-wrap}
 
   .empty{text-align:center;color:var(--muted);padding:40px 20px;border:1px dashed var(--line);border-radius:14px;font-size:14px;line-height:1.8}
 
@@ -99,7 +107,7 @@
   </section>
 
   <footer>
-    <p><b>这是什么：</b>一个零依赖的检索增强（RAG-lite）最小实现。知识库由 CAE 工程实践经验整理而成，涵盖 HyperMesh 前处理、网格质量判据、Ansys 求解与后处理、AI+仿真应用。</p>
+    <p><b>这是什么：</b>一个零依赖的检索增强（RAG-lite）实现。<b>168 条</b>知识，融合 CAE 工程实践精编条目、Stack Exchange 真实工程师高赞问答（中文摘要 + 英文原文 + 出处）与维基百科概念，涵盖网格质量、收敛排查、单元选择、疲劳与后处理判据。全部 CC BY-SA 署名，来源可追溯。</p>
     <p><b>怎么跑：</b><code>python3 server.py</code> 然后打开 <code>http://localhost:8000</code>。纯 Python 标准库，克隆即用，不需要安装任何包或配置 API Key。</p>
     <p><b>技术栈：</b>中文 2-gram 分词 · 字符级 TF-IDF · 余弦相似度 · 标签加权 · 同义词归一化 · 索引缓存 · 原生 HTML/CSS/JS。</p>
   </footer>
@@ -159,7 +167,9 @@ function tfidfVec(tokens, idf){
 }
 function buildIndex(docs){
   const docTokens = docs.map(d => {
-    const text = d.question+' '+d.topic+' '+d.tags.join(' ')+' '+d.answer+' '+(d.tags.join(' ').repeat(2));
+    let text = d.question+' '+d.topic+' '+d.tags.join(' ')+' '+d.answer+' '+(d.tags.join(' ').repeat(2));
+    // 英文原文纳入索引，支持英文专业术语检索
+    if(d.answer_en) text += ' '+d.answer_en;
     return tokenize(text);
   });
   const df = {};
@@ -197,8 +207,9 @@ function render(results){
       </div>
       <div class="q"><b>Q</b> &nbsp;${escapeHtml(d.question)}</div>
       <div class="a">${escapeHtml(d.answer)}</div>
+      ${d.answer_en ? `<details class="en-detail"><summary>查看英文原文（工程师原答）</summary><div class="en-body">${escapeHtml(d.answer_en)}</div></details>` : ''}
       <div class="tags">${d.tags.map(t=>`<span>${escapeHtml(t)}</span>`).join('')}</div>
-      <div class="src">来源：${escapeHtml(d.source)}</div>
+      <div class="src">来源：${d.source_url ? `<a href="${escapeHtml(d.source_url)}" target="_blank" rel="noopener">${escapeHtml(d.source)} ↗</a>` : escapeHtml(d.source)}</div>
     </div>`;
   }).join('');
 }

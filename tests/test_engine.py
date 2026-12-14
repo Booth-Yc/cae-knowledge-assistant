@@ -112,5 +112,50 @@ class TestCompatInterface(unittest.TestCase):
         self.assertEqual(hits[0][0]["id"], "B")
 
 
+class TestEnrichedKnowledge(unittest.TestCase):
+    """公开数据源接入后的双语知识库测试。"""
+
+    ENRICHED = [
+        {"id": "X1", "topic": "疲劳单元选择", "tags": ["fem", "fatigue", "shell"],
+         "question": "疲劳分析用壳还是实体？", "answer": "壳单元计算量小。",
+         "answer_en": "Shell vs solid elements for a fatigue analysis using FEM; "
+                      "shell elements require far less computational work than solids.",
+         "source": "Stack Exchange · CC BY-SA 4.0",
+         "source_url": "https://engineering.stackexchange.com/q/37488",
+         "license": "CC BY-SA 4.0", "source_type": "stackexchange"},
+    ]
+
+    def test_english_original_indexed(self):
+        """英文正文中的术语（computational work）应能被检索到。"""
+        kb = KnowledgeBase(docs=self.ENRICHED)
+        hits = kb.search("computational work", top_k=1)
+        self.assertTrue(hits)
+        self.assertEqual(hits[0][0]["id"], "X1")
+
+    def test_enriched_fields_present(self):
+        doc = self.ENRICHED[0]
+        for field in ("answer_en", "source", "source_url", "license", "source_type"):
+            self.assertIn(field, doc)
+            self.assertTrue(doc[field])
+
+    def test_real_kb_scale(self):
+        """真实知识库应为 150+ 条且格式合法。"""
+        docs = load_knowledge()
+        self.assertGreaterEqual(len(docs), 150)
+        src_types = {d.get("source_type") for d in docs}
+        self.assertIn("stackexchange", src_types)
+        self.assertIn("wikipedia", src_types)
+
+    def test_real_kb_bilingual_search(self):
+        docs = load_knowledge()
+        kb = KnowledgeBase(docs=docs)
+        # 中文查询命中中文摘要条目
+        cn = kb.search("网格收敛性", top_k=3)
+        self.assertTrue(cn)
+        # 英文查询命中工程问答
+        en = kb.search("nonlinear convergence ansys", top_k=3)
+        self.assertTrue(en)
+
+
 if __name__ == "__main__":
     unittest.main()

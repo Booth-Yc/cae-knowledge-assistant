@@ -37,16 +37,17 @@ python3 server.py
 
 ## 知识库覆盖
 
-| 类别 | 条目示例 |
-|---|---|
-| 网格质量 | 雅可比、翘曲度、长宽比、网格无关性验证 |
-| 前处理 | 几何清理、拓扑处理 |
-| 求解设置 | 静力/模态/非线性求解器选择、收敛排查 |
-| 后处理 | 结果合理性判断、常见陷阱 |
-| 流体 | 边界层 y+ 取值 |
-| AI + 仿真 | 代理模型加速优化、工程知识沉淀 |
+**168 条条目**，来自三个可追溯的数据源：
 
-共 12 条高质量条目，均在 `data/knowledge.json` 中，格式清晰，易于扩展。
+| 来源 | 条数 | 内容 | 授权 |
+|---|---|---|---|
+| CAE 工程实践手搓条目 | 12 | HyperMesh 前处理、网格质量判据、Ansys 求解、后处理、AI+仿真 | 原创整理 |
+| Stack Exchange 真实工程问答 | 140 | 高赞问答：Shell vs Solid 单元、收敛排查、网格无关性、疲劳、扭转常数等 | CC BY-SA |
+| Wikipedia 有限元概念 | 16 | 有限元方法、网格生成、单元类型等系统概念 | CC BY-SA |
+
+每条外部来源都保留**中文摘要 + 英文原文 + 出处链接 + 授权署名**——中文读者看摘要，技术面试官可以展开英文原文深读，并点击原帖核对。这不是「看起来多」的堆量：抓取后经过 CAE 相关性打分过滤，剔除了铁路电缆、门铰链等跑题的日常机械问题，只保留真正涉及有限元、网格、应力、仿真的条目。
+
+知识库外置为 `data/knowledge.json`（389 KB），格式清晰、可持续增补。数据血缘完整可追溯：抓取 → 过滤 → 中文摘要 → 合并四步脚本都在 `scripts/` 里，可重复执行。
 
 ## 技术实现
 
@@ -77,17 +78,33 @@ cae-knowledge-assistant/
 ├── server.py              # 零依赖本地服务器
 ├── index.html             # 交互界面（含 JS 版检索）
 ├── data/
-│   └── knowledge.json     # 知识库（12 条，带结构校验）
-├── tests/test_engine.py   # 18 个单元测试
+│   ├── knowledge.json          # 最终知识库（168 条，带结构校验）
+│   ├── knowledge_seed.json     # 原始 12 条手工条目（重建基线）
+│   ├── raw_knowledge.json      # Stack Exchange / Wikipedia 原始抓取
+│   └── filtered_knowledge.json # CAE 相关性过滤后数据
+├── scripts/
+│   ├── fetch_sources.py        # ① 抓取公开数据源
+│   ├── filter_relevance.py     # ② CAE 相关性打分过滤
+│   ├── summaries.py            # ③ 140 条中文摘要（人工精读提炼）
+│   └── build_kb.py             # ④ 合并生成 knowledge.json
+├── tests/test_engine.py   # 22 个单元测试
 ├── .github/workflows/ci.yml
 ├── ARCHITECTURE.md        # 架构设计文档
 └── README.md
 ```
 
+### 重建知识库
+
+```bash
+python3 scripts/fetch_sources.py      # 抓取（需联网，消耗 Stack Exchange API 配额）
+python3 scripts/filter_relevance.py   # 过滤
+python3 scripts/build_kb.py           # 合并（依赖 scripts/summaries.py 的中文摘要）
+```
+
 ## 测试与质量
 
 ```bash
-python3 -m unittest discover -s tests -v   # 18 个单元测试
+python3 -m unittest discover -s tests -v   # 22 个单元测试（含双语检索、大规模数据校验）
 python3 engine.py "网格质量怎么检查"        # CLI 冒烟
 CAE_TOP_K=5 python3 engine.py "雅可比"      # 配置化：环境变量覆盖参数
 ```
@@ -98,10 +115,11 @@ CAE_TOP_K=5 python3 engine.py "雅可比"      # 配置化：环境变量覆盖�
 
 - 接入 LLM 做答案生成与多轮追问（现为检索式）
 - 真语义检索：embedding 替换 TF-IDF，同义词层保留兜底
-- 增加知识条目、支持图片/云图；上万条可换倒排索引
+- 增加数据源：更多 Stack Exchange 站点、GitHub Issues、企业内部文档
+- 上万条可换倒排索引（如 Whoosh），检索层接口不变
 - 加入用户反馈闭环：解决的问答回流进知识库
 - 封装为企业内部的知识助手（对接 Confluence / 内部文档）
 
 ---
 
-*本项目用于展示工程背景 + AI 应用能力，并演示生产级工程素养（分层、缓存、测试、配置、校验）。知识条目整理自 CAE 工程实践，仅供学习参考。*
+*本项目用于展示工程背景 + AI 应用能力，并演示生产级工程素养（分层、缓存、测试、配置、校验、可追溯的数据流水线）。原创条目整理自 CAE 工程实践；外部条目来自 Stack Exchange 与 Wikipedia，均遵循 CC BY-SA 授权并标注出处，仅供学习参考。*
