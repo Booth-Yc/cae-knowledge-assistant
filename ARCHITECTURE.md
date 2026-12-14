@@ -8,7 +8,7 @@
 ┌──────────────────────────────────────────┐
 │  入口层   index.html / server.py / engine.py::__main__
 ├──────────────────────────────────────────┤
-│  生成层   WorkBuddy Cloud SDK             │  cloud.llm.chat.completions.create（流式，auto→hy4-flash-free）
+│  生成层   WorkBuddy Cloud SDK             │  cloud.llm.chat.completions.create（流式，model:auto 由网关路由）
 ├──────────────────────────────────────────┤
 │  记忆层   云数据库 qa_memory / qa_correction │  双向反馈：点赞沉淀召回，点踩待人工改进
 ├──────────────────────────────────────────┤
@@ -88,7 +88,7 @@
      → insert qa_memory → 下次启动 loadMemory() 并入检索池
 ```
 
-**模型接入**：前端传 `model:'auto'`，运行时 `cloud.llm.models.list()` 取首个可用模型；实测 `auto` 路由到 `hy4-flash-free`。`publishableKey` 公开在前端，靠 Origin 校验，本身无权限；访客调用消耗应用背后额度，无需 API Key。SDK 固定版本 `0.1.4-dev.7a7e653.202612091055`，防止 `@dev` 漂移。
+**模型接入**：前端传 `model:'auto'`，运行时 `cloud.llm.models.list()` 取首个可用模型（即 `auto` 本身）；具体模型由云端网关路由，**代码不绑定单一厂商**。路由会随平台策略漂移——2026-12-14 实测 `hy4-flash-free`（腾讯混元 Flash），2026-12-15 连问 3 题均为 `deepseek-v4.1-flash`（读 SSE 首包 `model` 字段）。故文档不写死型号；目录含腾讯混元 Hy4 系列、DeepSeek、GLM、Kimi、MiniMax 等，显式指定 `model` 可固定厂商。`publishableKey` 公开在前端，靠 Origin 校验，本身无权限；访客调用消耗应用背后额度，无需 API Key。SDK 固定版本 `0.1.4-dev.7a7e653.202612091055`，防止 `@dev` 漂移。
 
 **记忆存储**：WorkBuddy 云数据库（应用 `wbapp_it98V33E1QJS2XsbvPp52k`），两张表。建表时 `owner_id` 最初用 `DEFAULT auth.uid()`，匿名用户 uid 为 null 触发 NOT NULL 失败，改 `DEFAULT 'anonymous'` 修复。RLS 策略：公开读 + anon 可 insert/update（带长度校验）。
 

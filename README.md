@@ -80,9 +80,9 @@ Top-3 相关条目
 | 静态知识库 | `data/knowledge.json`（168 条） | 离线固化，可追溯，零运行时依赖 |
 | 检索层 | 本地 JS（TF-IDF + 2-gram + 同义词） | 免费、快，先检索出 top 5 作为依据 |
 | 生成层 | WorkBuddy 云服务免密钥 LLM | `POST /.cloud/llm/chat/completions`，`stream:true` 流式输出 |
-| 记忆层 | WorkBuddy 云数据库 `qa_memory` 表 | 反馈沉淀，页面启动时并入检索池 |
+| 记忆层 | WorkBuddy 云数据库 `qa_memory` / `qa_correction` | 点赞沉淀并入检索池，点踩进待办表 |
 
-**接的模型**：代码传 `auto`（自动匹配），运行时调用 `models.list()` 选可用模型；实测 `auto` 路由到 **hy4-flash-free**（腾讯混元 Flash）。可用清单另有 `hy4std`（混元旗舰）等。访客调用消耗应用背后额度，**前端无需任何 API Key**——源码里的 `publishableKey` 靠 Origin 校验，公开也不被盗用。
+**接的模型**：代码传 `auto`（自动匹配），运行时调用 `models.list()` 取首个可用模型；**具体落到哪个模型由云端网关决定，代码不绑定厂商**。路由会随平台策略变化：2026-12-14 实测为 `hy4-flash-free`（腾讯混元 Flash），2026-12-15 连问 3 题均路由到 `deepseek-v4.1-flash`。可用目录包含腾讯混元 Hy4 系列、DeepSeek、GLM、Kimi、MiniMax 等多家模型；如需固定用混元，把 `model` 显式设为 `hy4std`（旗舰，实测生效）或 `hy4flash-free`（免费，短时高频可能触发限流）即可。访客调用消耗应用背后额度，**前端无需任何 API Key**——源码里的 `publishableKey` 靠 Origin 校验，公开也不被盗用。
 
 **记忆存在哪**：不在 GitHub 仓库、也不在本地，在 WorkBuddy 云数据库（应用 `wbapp_it98V33E1QJS2XsbvPp52k`），两张表都开了 RLS：
 
